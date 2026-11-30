@@ -147,6 +147,13 @@
                       "content": {
                         "mod": "conversas"
                       }
+                    },
+                    {
+                      "id": "conexao",
+                      "type": "block",
+                      "content": {
+                        "mod": "conexao"
+                      }
                     }
                   ],
                   "active": "files"

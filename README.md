@@ -117,6 +117,62 @@ o `mods/temas/temas.py` (`listar`, `inspecionar`, `instalar`, `remover`).
 `sidebar-footer` para `"mod": "workspace-chrome"` e o rodapé para `{"px": 69}`; apague
 `mods/temas` e `mods/chrome-temas` em `~/.config/herdr-app` e o `ctrl-shift-y` do `keys.json`.
 
+## Herdr remoto
+
+Uma página web com a mesma tela do herdr-app (Spaces e Agents, abas, terminais ao vivo, Files,
+Changes, Conversas e barra de status), para continuar o trabalho do PC de outro lugar. O PC fica
+ligado com o herdr-app aberto. São três peças: o servidor Node em `remoto/` (relé e pareamento),
+a ponte em `mods/conexao/ponte` (fala com o herdr-core e o herdr-app) e a página Vue em
+`remoto/site`. O mod `conexao` pareia, liga a ponte e exporta o tema do app.
+
+**Iniciar** (dentro de `remoto/`, depois de `npm install` em `remoto/` e em `remoto/site`):
+
+```
+npm run iniciar
+```
+
+Constrói a página e sobe o servidor em `http://127.0.0.1:7878`. A pasta do build vem da variável
+`HERDR_REMOTO_SITE`; sem ela, é `herdr-remoto-site` dentro da pasta temporária do sistema, para
+nunca construir dentro do repositório (que pode estar no OneDrive). `npm run build:site` só
+constrói. `Ctrl+C` no `npm run iniciar` para o servidor; matar o processo à força pode deixar o
+servidor rodando na porta 7878.
+
+**Parear:**
+
+1. Na página, abra **Computadores** e clique em **Adicionar computador**: ela mostra o código de
+   6 dígitos (vale 10 minutos, uso único).
+2. No herdr-app, abra o painel **Conexão** (botão na barra de abas) e preencha **Servidor**
+   (padrão `http://127.0.0.1:7878`), **Nome do computador** e **Código de pareamento**.
+3. Clique em **Parear** e depois em **Conectar**; a ponte sobe junto com o app.
+4. No mesmo painel, defina a **Contrasenha** (pelo menos 8 caracteres) e clique em **Definir**.
+   Sem ela a ponte recusa todo acesso remoto. Só o hash fica no PC (`ponte.json`); a página a pede
+   ao abrir o computador, e a liberação vale até 30 minutos sem uso (5 erros seguidos bloqueiam por
+   5 minutos). Trocar a contrasenha encerra as liberações abertas.
+
+No painel `www.nimbcorp.com.br` (aba **Herdr**) o fluxo é o mesmo, com **Servidor**
+`https://www.nimbcorp.com.br`: o backend do www faz o papel do servidor (`/api/herdr/...`) e cada
+usuário do painel vê só os próprios computadores.
+
+Revogar o computador na página faz o mod mostrar "pareamento revogado". O teste automático
+pareia pela linha de comando da ponte, não pelo painel.
+
+**Teste automático:** `npm run e2e` em `remoto/` sobe um servidor temporário e a ponte real, e
+fala o protocolo do navegador: pareia, define a contrasenha, confere a recusa sem liberação e
+desbloqueia, lê o estado, abre um terminal descartável (criado e
+removido pelo teste) e vê o eco do que digitou, lista arquivos, mudanças e conversas, e revoga o
+computador. Precisa do herdr-app aberto e do build da página (`npm run build:site`).
+
+**O que conferir à mão** (o teste não automatiza o navegador):
+
+- o visual contra o herdr-app (cores do tema do PC);
+- a largura de celular, pelo modo de dispositivo do navegador (F12);
+- fechar e reabrir o herdr-app: a página mostra "herdr-app fechado no PC" e volta sozinha;
+- conversar com um Claude num terminal pela página (acentos e emoji íntegros).
+
+**Limites da fase 1:** só `127.0.0.1` (nada exposto à rede); sem Settings, Temas e Add machine;
+sem uso com o herdr-app fechado; um usuário. A fase 2 leva a página para a aba Herdr do
+`www.nimbcorp.com.br`, com o servidor virando o backend Spring Boot de lá.
+
 ## Como funciona
 
 - As conversas vêm de `~/.claude/projects/<pasta>/<id>.jsonl` (um arquivo por conversa; o nome é

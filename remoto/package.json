@@ -1,0 +1,16 @@
+{
+  "name": "herdr-remoto",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"servidor/*.test.ts\"",
+    "servidor": "node servidor/principal.ts",
+    "build:site": "node iniciar.mjs build",
+    "iniciar": "node iniciar.mjs",
+    "e2e": "node e2e.ts"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

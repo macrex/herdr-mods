@@ -7,6 +7,7 @@
 
 Rode de novo depois de cada git pull. Não mexe no keys nem no config.toml.
 """
+import json
 import os
 import shutil
 import subprocess
@@ -27,6 +28,23 @@ def copiar_pasta(origem: str, destino: str) -> None:
             shutil.copy2(o, d)
 
 
+def instalar_dependencias_da_ponte() -> None:
+    """A ponte do mod conexao roda com node; só roda npm se o package.json pedir dependências."""
+    pacote = os.path.join(RAIZ, "mods", "conexao", "ponte", "package.json")
+    if not os.path.isfile(pacote):
+        return
+    with open(pacote, encoding="utf-8") as f:
+        if not json.load(f).get("dependencies"):
+            return
+    npm = shutil.which("npm")
+    if not npm:
+        print("npm não encontrado: dependências da ponte não instaladas.")
+        return
+    destino = os.path.join(APP, "mods", "conexao", "ponte")
+    r = subprocess.run([npm, "install", "--omit=dev"], cwd=destino, capture_output=True, text=True)
+    print("dependências da ponte instaladas" if r.returncode == 0 else f"npm install da ponte falhou: {r.stderr.strip()}")
+
+
 def main() -> int:
     if not os.path.isdir(APP):
         print(f"{APP} não existe: abra o herdr-app uma vez antes de instalar.")
@@ -34,6 +52,7 @@ def main() -> int:
     copiar_pasta(os.path.join(RAIZ, "mods"), os.path.join(APP, "mods"))
     copiar_pasta(os.path.join(RAIZ, "layouts"), os.path.join(APP, "layouts"))
     print(f"mods e layout copiados para {APP}")
+    instalar_dependencias_da_ponte()
 
     herdr = shutil.which("herdr")
     if not herdr:

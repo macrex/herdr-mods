@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, nextCommand, focused, hc, checking } from "herdr";
+import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, nextCommand, focused, hc, checking, appHome, readTextFile, writeTextFile } from "herdr";
 
 // Ctrl+V de terminal (keys.json: "ctrl-v": "tabs-conversas.colar"). Com texto no clipboard, ou
 // num terminal de outra máquina, faz o mesmo que o terminal.paste_image do Herdr. Num terminal
@@ -11,6 +11,31 @@ async function colar(cx) {
   const t = focused()?.terminal;
   if (!t || t.includes("/") || cx.read_from_clipboard() !== undefined) return run("terminal.paste_image");
   await hc(["keys", t, "alt+v"]);
+}
+
+// Conexão (mod conexao), copia mínima de conexao/boot.js (um mod não importa de fora da própria pasta).
+// Com pareamento válido (token, sem erro) e a ponte fora do ar, liga de novo; um terminal terminado sai antes.
+// "desligado" no ponte.json: o usuário clicou "Desconectar" no painel; fica desligada até "Conectar".
+async function religarSePareado() {
+  let c = null;
+  try { c = JSON.parse((await readTextFile(`${appHome()}/data/conexao/ponte.json`)) ?? "null"); } catch { /* sem pareamento */ }
+  if (!c?.token || c.erro || c.desligado) return;
+  const r = await hc(["get", "herdr-ponte", "--json"]).catch(() => null);
+  let antigo = null;
+  try { antigo = r?.code === 0 ? JSON.parse(r.stdout) : null; } catch { /* ilegível: como se não existisse */ }
+  if (antigo?.state === "live") return;
+  if (antigo?.state) await hc(["rm", "herdr-ponte"]);
+  const e = await hc(["run", "--bg", "--no-parent", "--name", "herdr-ponte", "--label", "herdr.ponte=1", "node", `${appHome()}/mods/conexao/ponte/principal.ts`]);
+  if (e.code !== 0) throw new Error(e.stderr.trim() || e.stdout.trim() || `hc run saiu com ${e.code}`);
+}
+
+// Todas as cores do app mais a fonte, em JSON: o que a ponte repassa à página como `tema`.
+const textoTema = () => JSON.stringify({ ...theme(), fonte: Object.fromEntries(Object.entries(settings()).filter(([k]) => k.includes("font"))) });
+
+async function gravarTema(texto) {
+  const arquivo = `${appHome()}/data/conexao/tema.json`;
+  const atual = await readTextFile(arquivo);
+  if (atual !== texto) await writeTextFile(arquivo, texto, atual);
 }
 
 function find(node, id) {
@@ -41,11 +66,38 @@ function label(tab, lead) {
 export default class Tabs extends View {
   init(_props, cx) {
     if (!checking()) cx.spawn(async (cx) => { for (;;) { if ((await nextCommand()) === "colar") await colar(cx); } });
+    // Conexão (mod conexao): ao abrir o app e a cada 30 s, religa a ponte se o computador está pareado
+    // (ela é um terminal sem --keep: cai junto com o herdr-core) e grava o tema para a página. Mora aqui,
+    // e não no painel, porque o painel só começa quando é mostrado pela primeira vez, e a ponte precisa
+    // voltar sozinha, com o app aberto, sem ninguém abrir o painel.
+    if (!checking()) {
+      this.religando = false;
+      const religar = () => {
+        if (this.religando) return;
+        this.religando = true;
+        religarSePareado()
+          .catch((e) => console.log(`conexao: ${e?.message ?? e}`))
+          .finally(() => { this.religando = false; });
+      };
+      religar();
+      cx.timer.every(30000, religar);
+      this.temaGravado = null;
+      cx.timer.every(4000, () => this.gravarTema());
+      this.gravarTema();
+    }
     this.pressed = null;
     this.scroll = ScrollHandle.new();
     try { this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}"); } catch { this.panels = {}; }
     if (!this.panels || typeof this.panels !== "object" || Array.isArray(this.panels)) this.panels = {};
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
+  }
+
+  // Grava o tema quando mudou desde a última gravação (comparação em memória: não toca no disco à toa).
+  gravarTema() {
+    const texto = textoTema();
+    if (texto === this.temaGravado) return;
+    this.temaGravado = texto;
+    gravarTema(texto).catch((e) => { this.temaGravado = null; console.log(`conexao: tema: ${e?.message ?? e}`); });
   }
 
   // One tab per wheel notch. A touchpad or smooth-scrolling mouse sends many
@@ -141,8 +193,8 @@ export default class Tabs extends View {
       ? Math.max(10, (root.traffic_lights[0] + 64) / settings().zoom - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))
       : 10;
     const panel = find(root, "panel"), body = find(root, "panel-body");
-    // Conversas (mod conversas) entra sempre; Files e Changes seguem a escolha da pessoa.
-    const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "conversas"];
+    // Conversas (mod conversas) e Conexão (mod conexao) entram sempre; Files e Changes seguem a escolha da pessoa.
+    const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "conversas", "conexao"];
     this.syncPanel(space, panel, body, enabled);
     const panelButton = (id, label, icon) => {
       const on = panel && !panel.hidden && body?.active === id;
@@ -164,6 +216,7 @@ export default class Tabs extends View {
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
       .child(panelButton("conversas", "Conversas", "mods/conversas/conversas.svg"))
+      .child(panelButton("conexao", "Conexão", "mods/conexao/conexao.svg"))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/tabs-conversas/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/tabs-conversas/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
         .child(button("close-window", w.platform === "windows" ? svg("mods/tabs-conversas/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));

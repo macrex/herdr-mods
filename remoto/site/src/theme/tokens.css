@@ -1,0 +1,77 @@
+/* Padrões: tema escuro do herdr-app, valem até chegar o `tema` do computador (ver stores/tema.ts). */
+:root {
+  --accent: #96b2d7;
+  --accent-foreground: #17191d;
+  --ansi0: #45484f;
+  --ansi1: #dc8c95;
+  --ansi2: #a6bd91;
+  --ansi3: #d8be87;
+  --ansi4: #96b2d7;
+  --ansi5: #b5a2ce;
+  --ansi6: #8cbdc3;
+  --ansi7: #d2d4d9;
+  --ansi8: #818793;
+  --ansi9: #f0a5ad;
+  --ansi10: #bad5a2;
+  --ansi11: #ead2a1;
+  --ansi12: #b0cbef;
+  --ansi13: #cbb7e6;
+  --ansi14: #a4d5db;
+  --ansi15: #f0f0f2;
+  --background: #17191d;
+  --blocked: #f0705f;
+  --border: #ffffff18;
+  --canvas: #131518;
+  --chrome: #101114;
+  --cursor: #d2d4d9;
+  --dim: #696a6d;
+  --done: #76a8ff;
+  --foreground: #eeeeef;
+  --hover: #ffffff0e;
+  --idle: #696a6d;
+  --input: #ffffff24;
+  --muted: #98999b;
+  --popover: #25272b;
+  --raised: #2c2e31;
+  --ring: #adaeb0;
+  --selected: #ffffff17;
+  --selection: #394454;
+  --solid: #eeeeef;
+  --solid-foreground: #111215;
+  --surface: #17191d;
+  --terminal-foreground: #d2d4d9;
+  --unknown: #696a6d;
+  --working: #e5c07b;
+
+  --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --font-ui: "Geist", system-ui, "Segoe UI", sans-serif;
+  --font-size-mono: 14px;
+  --font-size-ui: 13px;
+  --font-weight: 500;
+  --font-weight-bold: 700;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--canvas);
+  color: var(--foreground);
+  font-family: var(--font-ui);
+  font-size: var(--font-size-ui);
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}

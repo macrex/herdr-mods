@@ -3,3 +3,7 @@ gpui-kit.d.ts
 jsconfig.json
 *.error
 __pycache__/
+
+node_modules/
+remoto/servidor/dados.json
+remoto/site/dist/
