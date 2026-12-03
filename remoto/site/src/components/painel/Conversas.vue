@@ -5,7 +5,7 @@ import { computed, ref, watch } from "vue";
 import { conexao } from "../../api/conexao";
 import { nomeDaMaquina, nomeDe, plano, quando, quandoIso, tamanho } from "./util";
 
-type Conversa = { id: string; cwd: string; titulo: string; quando: number; arquivo: string };
+type Conversa = { id: string; cwd: string; titulo: string; quando: number; arquivo: string; agente?: string };
 type Grupo = { cwd: string; tamanho: number; conversas: Conversa[] };
 type Fala = { papel: string; texto: string; quando: string };
 
@@ -104,7 +104,7 @@ async function retomar(c: Conversa) {
   aviso.value = "";
   erro.value = "";
   try {
-    await conexao.pedir(props.computador, "conversas.retomar", { maquina: maquinaAtual.value, id: c.id, cwd: c.cwd, titulo: c.titulo });
+    await conexao.pedir(props.computador, "conversas.retomar", { maquina: maquinaAtual.value, id: c.id, cwd: c.cwd, titulo: c.titulo, agente: c.agente });
     aviso.value = `Conversa aberta em segundo plano no PC: ${c.titulo}`;
   } catch (e) {
     erro.value = (e as Error).message;

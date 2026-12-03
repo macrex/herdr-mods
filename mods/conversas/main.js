@@ -1,11 +1,11 @@
-// Últimas conversas do Claude Code de cada pasta, abaixo de Agents.
+// Últimas conversas do Claude Code e do Codex de cada pasta, abaixo de Agents, com o ícone do agente.
 // Clique retoma a conversa numa aba nova da pasta; botão direito copia o comando.
 // A coleta é o conversas.py desta pasta, que o plugin do herdr de terminal
 // (tui/ no repositório herdr-mods) também usa.
 
-import { View, div, svg } from "gpui-kit";
+import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle, InputState, Input } from "gpui-base";
-import { exec, spaces, panes, run, theme, notify, checking, appHome, window, props, openOverlay, closeOverlay, machines, shared, setShared, readTextFile, focused } from "herdr";
+import { exec, spaces, panes, run, theme, notify, checking, appHome, window, props, openOverlay, closeOverlay, machines, shared, setShared, readTextFile, focused, knownAgents } from "herdr";
 
 // Mesmo main.js no Windows e no Linux: só o Python muda.
 // window() é null antes da janela existir (na abertura do app): a pasta do app com letra de unidade também indica Windows.
@@ -32,7 +32,11 @@ async function rodar(args, maquina, timeout) {
 // "" para este computador), senão a remota com inicial maiúscula e esta pelo sistema.
 const PLATAFORMA = { windows: "Windows", macos: "Mac", linux: "Linux" };
 const nomeMaquina = (m) => (shared("machine.names") ?? {})[m ?? ""] || (m ? m[0].toUpperCase() + m.slice(1) : PLATAFORMA[window()?.platform] ?? "Este computador");
-const COMANDO = (id) => `claude --dangerously-skip-permissions --resume ${id}`;
+// Cada conversa traz o agente ("claude" ou "codex"; lista guardada de antes disso: claude).
+const ARGV = { claude: (id) => ["claude", "--dangerously-skip-permissions", "--resume", id], codex: (id) => ["codex", "resume", id] };
+const argv = (c) => (ARGV[c.agente] ?? ARGV.claude)(c.id);
+const COMANDO = (c) => argv(c).join(" ");
+const NOME_AGENTE = { claude: "Claude", codex: "Codex" };
 const POR_PAGINA = 8;   // conversas por página em cada pasta, até a pessoa trocar no cabeçalho
 const LIMITE = 50;      // conversas por pasta pedidas ao coletor (as mais recentes)
 
@@ -62,14 +66,29 @@ function quando(seg) {
 
 // Aba nova no space que já está nessa pasta, na máquina da conversa; senão, um space novo nela lá.
 function retomar(c, maquina) {
-  const argv = ["claude", "--dangerously-skip-permissions", "--resume", c.id];
   const alvo = norm(c.cwd);
   const todos = spaces().filter((s) => (s.machine ?? null) === (maquina ?? null));
   const aba = panes().find((p) => norm(p.cwd) === alvo && todos.some((s) => s.tabs.some((t) => t.id === p.tab)))?.tab;
   const porPainel = aba && todos.find((s) => s.tabs.some((t) => t.id === aba))?.id;
   const space = porPainel ?? todos.find((s) => norm(s.folder) === alvo)?.id;
-  if (space) run("tab.new", { space, folder: c.cwd, argv, name: c.titulo.slice(0, 24) });
-  else run("space.new", { folder: c.cwd, argv, ...(maquina ? { machine: maquina } : {}) });
+  if (space) run("tab.new", { space, folder: c.cwd, argv: argv(c), name: c.titulo.slice(0, 24) });
+  else run("space.new", { folder: c.cwd, argv: argv(c), ...(maquina ? { machine: maquina } : {}) });
+}
+
+// Ícone de cada agente, da tabela de programas do app (o mesmo da lista de Agents): carregado uma vez.
+let icones = null;
+function carregarIcones(cx) {
+  if (icones) return;
+  icones = {};
+  cx.spawn(async (cx) => {
+    try { for (const a of await knownAgents()) icones[a.key] = a; } catch { /* sem a tabela: fica o ícone do arquivo */ }
+    cx.notify();
+  });
+}
+function iconeAgente(agente, t) {
+  const p = icones?.[agente];
+  if (p?.icon) return p.tint ? svg(p.icon).size(13).flex_none().text_color(t.muted) : image(p.icon).w(13).h(13).flex_none();
+  return image(`icons/${agente}.svg`).w(13).h(13).flex_none();
 }
 
 // Hora de um timestamp ISO das falas, no mesmo formato da lista.
@@ -113,6 +132,7 @@ export default class Conversas extends View {
     this.lista = ScrollHandle.new();
     this.foco = null; // { cwd, maquina } da janela com o foco
     if (checking()) return;
+    carregarIcones(cx);
     // Sem timer: a lista só se relê sozinha quando a pasta da janela com o foco não está nela.
     if (!this.grupos.length) this.carregar(cx);
   }
@@ -250,7 +270,7 @@ export default class Conversas extends View {
       .border_color(t.border)
       .bg(f.papel === "user" ? t.raised : t.background)
       .child(h_flex().gap(6).items_center().text_size(11)
-        .child(div().font_semibold().text_color(f.papel === "user" ? t.accent : t.foreground).child(f.papel === "user" ? "Você" : "Claude"))
+        .child(div().font_semibold().text_color(f.papel === "user" ? t.accent : t.foreground).child(f.papel === "user" ? "Você" : NOME_AGENTE[c.agente] ?? "Claude"))
         .child(div().text_color(t.dim).child(quandoIso(f.quando))))
       .child(div().text_size(12.5).whitespace_normal().text_color(t.foreground).child(f.texto));
     const aviso = (texto, cor) => div().p(14).text_size(12).text_color(cor).child(texto);
@@ -323,7 +343,7 @@ export default class Conversas extends View {
       .on_click((_e, cx) => {
         cx.stop_propagation();
         openOverlay({ mod: "conversas", kind: "dialog", width: 720, height: 620, // Só o nome da pasta: as props do overlay perdem as barras invertidas do caminho.
-          props: { conversa: { id: c.id, titulo: c.titulo, pasta: nome(c.cwd), maquina: this.maquina } } });
+          props: { conversa: { id: c.id, titulo: c.titulo, pasta: nome(c.cwd), maquina: this.maquina, agente: c.agente ?? "claude" } } });
       })
       .child(svg("mods/workspace-chrome/file-text.svg").size(13));
     // Pasta: abre a pasta do .jsonl da conversa no gerenciador de arquivos, com o arquivo selecionado.
@@ -356,14 +376,15 @@ export default class Conversas extends View {
         .hover((s) => s.bg(t.hover))
         // Editando o nome, a linha não retoma a conversa nem mostra a dica.
         .when(this.editando !== c.id, (el) => el
-          .tooltip(`Clique: retomar · botão direito: copiar\n${COMANDO(c.id)}`)
+          .tooltip(`Clique: retomar · botão direito: copiar\n${COMANDO(c)}`)
           .on_click(() => retomar(c, this.maquina)))
         .on_mouse_down("right", (_e, cx) => {
           cx.stop_propagation();
-          cx.write_to_clipboard(COMANDO(c.id));
-          notify({ title: "Comando copiado", body: COMANDO(c.id), level: "info", timeout: 3000 });
+          cx.write_to_clipboard(COMANDO(c));
+          notify({ title: "Comando copiado", body: COMANDO(c), level: "info", timeout: 3000 });
         })
         .child(h_flex().gap(6).items_center()
+          .child(div().flex_none().tooltip(NOME_AGENTE[c.agente] ?? "Claude").child(iconeAgente(c.agente ?? "claude", t)))
           .when(this.editando === c.id, (el) => el.child(campo()))
           .when(this.editando !== c.id, (el) => el
             .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(c.titulo))

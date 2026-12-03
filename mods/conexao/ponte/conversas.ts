@@ -1,4 +1,4 @@
-// Painel Conversas: lista, últimas falas, renomear e retomar conversas do Claude Code.
+// Painel Conversas: lista, últimas falas, renomear e retomar conversas do Claude Code e do Codex.
 // Roda o conversas.py do mod `conversas`: direto no PC, ou por `python3 -c <script>` noutra máquina.
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -59,10 +59,11 @@ export function criarConversas({ script = SCRIPT_INSTALADO, exec = executorReal,
   }
 
   // Aba nova no espaço daquela máquina que já está na pasta; senão, espaço novo lá. Nunca muda o foco do PC.
-  async function retomar({ maquina, id, cwd, titulo }: { maquina: string | null; id: string; cwd: string; titulo: string }) {
+  // `agente` vem de cada conversa da lista; página antiga, sem ele, é Claude.
+  async function retomar({ maquina, id, cwd, titulo, agente }: { maquina: string | null; id: string; cwd: string; titulo: string; agente?: string }) {
     if (!id || !cwd) throw new Error("Falta o id ou a pasta");
     maquina = maquina ?? null;
-    const argv = JSON.stringify(["claude", "--dangerously-skip-permissions", "--resume", id]);
+    const argv = JSON.stringify(agente === "codex" ? ["codex", "resume", id] : ["claude", "--dangerously-skip-permissions", "--resume", id]);
     const ls: any = JSON.parse(await exec(["ls"]));
     const alvo = norm(cwd);
     const daMaquina = (ls.spaces ?? []).filter((s: any) => (s.machine ?? null) === maquina);

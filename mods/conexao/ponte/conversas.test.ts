@@ -10,7 +10,7 @@ const SCRIPT = join(import.meta.dirname, "..", "..", "conversas", "conversas.py"
 
 test("conversas_listar_devolve_grupos", async () => {
   const dir = await mkdtemp(join(tmpdir(), "ponte-conv-"));
-  const antes = process.env.CLAUDE_CONFIG_DIR;
+  const antes = process.env.CLAUDE_CONFIG_DIR, codexAntes = process.env.CODEX_HOME;
   try {
     const pasta = join(dir, "projects", "proj");
     await mkdir(pasta, { recursive: true });
@@ -23,12 +23,14 @@ test("conversas_listar_devolve_grupos", async () => {
       ].join("\n") + "\n",
     );
     process.env.CLAUDE_CONFIG_DIR = dir;
+    process.env.CODEX_HOME = dir; // sem sessões do Codex: as reais da máquina não entram
     const grupos: any[] = await criarConversas({ script: SCRIPT }).listar({ maquina: null });
     assert.ok(Array.isArray(grupos));
     assert.equal(grupos.length, 1);
     assert.equal(grupos[0].conversas[0].id, "11111111-2222-3333-4444-555555555555");
   } finally {
     if (antes === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = antes;
+    if (codexAntes === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = codexAntes;
     await rm(dir, { recursive: true, force: true });
   }
 });
@@ -56,6 +58,13 @@ test("retomar_usa_aba_nova_no_espaco_da_pasta_na_maquina", async () => {
     "--argv", JSON.stringify(["claude", "--dangerously-skip-permissions", "--resume", "abc"]),
     "--name", "Meu título", "--focus", "false",
   ]);
+});
+
+test("retomar_conversa_do_codex_usa_codex_resume", async () => {
+  const { chamadas, conv } = comLs(LS);
+  await conv.retomar({ maquina: "fedora", id: "01a2", cwd: "/home/u/proj", titulo: "t", agente: "codex" });
+  const [fazer] = chamadas.filter((c) => c[0] === "do");
+  assert.equal(fazer[fazer.indexOf("--argv") + 1], JSON.stringify(["codex", "resume", "01a2"]));
 });
 
 test("retomar_sem_espaco_na_pasta_cria_espaco_novo_na_maquina", async () => {

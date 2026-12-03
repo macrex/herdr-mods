@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Popup do herdr com as últimas conversas do Claude Code de cada pasta.
+"""Popup do herdr com as últimas conversas do Claude Code e do Codex de cada pasta.
 
 Lê ~/.claude/projects/<pasta>/<id>.jsonl (um arquivo por conversa, o nome é o
-ID) e mostra as LIMITE mais recentes de cada pasta, com título, data e ID.
+ID) e ~/.codex/sessions/AAAA/MM/DD/rollout-*.jsonl, e mostra as LIMITE mais
+recentes de cada pasta, com título, data e ID. Cada conversa leva o "agente".
 Enter retoma a escolhida numa aba nova do herdr, na pasta onde ela rodou.
 
 Sem curses: o Python do Windows não traz _curses, então as teclas vêm de
@@ -20,7 +21,11 @@ import unicodedata
 LIMITE = 2  # conversas por pasta no popup; o painel do herdr-app pede mais com --limite
 # O que já foi lido de cada .jsonl, pela data e tamanho: só os que mudaram são relidos.
 CACHE = os.path.join(tempfile.gettempdir(), "herdr-conversas-cache.json")
-COMANDO = "claude --dangerously-skip-permissions --resume {id}"
+COMANDOS = {"claude": "claude --dangerously-skip-permissions --resume {id}", "codex": "codex resume {id}"}
+
+
+def comando(c: dict) -> str:
+    return COMANDOS[c.get("agente", "claude")].format(id=c["id"])
 WINDOWS = os.name == "nt"
 SEM_JANELA = 0x08000000 if WINDOWS else 0
 
@@ -30,6 +35,71 @@ SEM_JANELA = 0x08000000 if WINDOWS else 0
 def pasta_projetos() -> str:
     base = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
     return os.path.join(base, "projects")
+
+
+def pasta_codex() -> str:
+    return os.environ.get("CODEX_HOME") or os.path.join(os.path.expanduser("~"), ".codex")
+
+
+def titulos_codex() -> dict:
+    """id -> nome da conversa no Codex: o session_index.jsonl ganha uma linha a cada nome, vale a última."""
+    nomes = {}
+    try:
+        with open(os.path.join(pasta_codex(), "session_index.jsonl"), encoding="utf-8", errors="replace") as f:
+            for linha in f:
+                try:
+                    d = json.loads(linha)
+                except ValueError:
+                    continue
+                if d.get("id") and d.get("thread_name"):
+                    nomes[d["id"]] = d["thread_name"]
+    except OSError:
+        pass
+    return nomes
+
+
+def arquivos_codex() -> list:
+    arquivos = []
+    for raiz, _, nomes in os.walk(os.path.join(pasta_codex(), "sessions")):
+        arquivos += [os.path.join(raiz, a) for a in nomes if a.startswith("rollout-") and a.endswith(".jsonl")]
+    return arquivos
+
+
+def texto_codex(d: dict, papel: str = "user") -> str:
+    """Texto de uma fala do Codex (response_item message); vazio para instruções e contexto."""
+    p = d.get("payload") or {}
+    if d.get("type") != "response_item" or p.get("type") != "message" or p.get("role") != papel:
+        return ""
+    texto = "\n\n".join(c.get("text", "") for c in p.get("content") or [] if isinstance(c, dict)).strip()
+    return "" if not texto or texto.startswith(("<", "# AGENTS.md instructions")) else texto
+
+
+def ler_conversa_codex(caminho: str) -> "dict | None":
+    """Pasta e ID vêm da primeira linha (session_meta); o título do 1º pedido, se o Codex não deu nome."""
+    id_, cwd, prompt = "", "", ""
+    try:
+        with open(caminho, encoding="utf-8", errors="replace") as f:
+            for n, linha in enumerate(f):
+                if n == 0:
+                    try:
+                        p = json.loads(linha).get("payload") or {}
+                    except ValueError:
+                        return None
+                    id_, cwd = p.get("id", ""), p.get("cwd", "")
+                elif '"role":"user"' in linha:
+                    try:
+                        prompt = " ".join(texto_codex(json.loads(linha)).split())
+                    except ValueError:
+                        continue
+                    if prompt:
+                        break
+                if n > 400:
+                    break  # o 1º pedido vem no começo; não lê arquivos inteiros de dezenas de MB
+    except OSError:
+        return None
+    if not id_ or not cwd:
+        return None
+    return {"id": id_, "cwd": cwd, "titulo": prompt, "quando": os.path.getmtime(caminho)}
 
 
 def primeiro_prompt(msg: dict) -> str:
@@ -136,13 +206,33 @@ def coletar(limite: int = LIMITE) -> list:
             novo[arq] = {"marca": marca, "dados": conversa}
             if conversa:
                 # O caminho do .jsonl vai junto (para o ícone de pasta do painel), fora do cache.
-                achadas.append({**conversa, "arquivo": arq})
+                achadas.append({**conversa, "arquivo": arq, "agente": "claude"})
             if len(achadas) == limite:
                 break
         for c in achadas:
             grupos.setdefault(normalizar(c["cwd"]), {"cwd": c["cwd"], "conversas": [], "tamanho": 0})["conversas"].append(c)
         if achadas:
             grupos[normalizar(achadas[0]["cwd"])]["tamanho"] += tamanho_em_disco(pasta)
+    # Codex: as sessões ficam por data, não por pasta; o limite vale por pasta como no Claude.
+    nomes, por_pasta = titulos_codex(), {}
+    for arq in sorted(arquivos_codex(), key=os.path.getmtime, reverse=True):
+        try:
+            st = os.stat(arq)
+        except OSError:
+            continue
+        marca = [st.st_mtime, st.st_size]
+        guardado = cache.get(arq)
+        conversa = guardado["dados"] if guardado and guardado["marca"] == marca else ler_conversa_codex(arq)
+        novo[arq] = {"marca": marca, "dados": conversa}
+        if not conversa:
+            continue
+        chave = normalizar(conversa["cwd"])
+        if por_pasta.get(chave, 0) >= limite:
+            continue
+        titulo = nomes.get(conversa["id"]) or conversa["titulo"] or "(sem pedido)"
+        por_pasta[chave] = por_pasta.get(chave, 0) + 1
+        grupos.setdefault(chave, {"cwd": conversa["cwd"], "conversas": [], "tamanho": 0})["conversas"].append(
+            {**conversa, "titulo": titulo, "arquivo": arq, "agente": "codex"})
     lista = list(grupos.values())
     for g in lista:
         g["conversas"].sort(key=lambda c: c["quando"], reverse=True)
@@ -170,9 +260,11 @@ def texto_da_mensagem(d: dict) -> str:
 def arquivo_da_conversa(id_: str) -> "str | None":
     raiz = pasta_projetos()
     try:
-        return next((c for c in (os.path.join(raiz, p, id_ + ".jsonl") for p in os.listdir(raiz)) if os.path.isfile(c)), None)
+        achado = next((c for c in (os.path.join(raiz, p, id_ + ".jsonl") for p in os.listdir(raiz)) if os.path.isfile(c)), None)
     except OSError:
-        return None
+        achado = None
+    # Codex: rollout-<data>-<id>.jsonl
+    return achado or next((a for a in arquivos_codex() if a.endswith(f"-{id_}.jsonl")), None)
 
 
 def renomear(id_: str, titulo: str) -> bool:
@@ -181,6 +273,13 @@ def renomear(id_: str, titulo: str) -> bool:
     caminho = arquivo_da_conversa(id_)
     if not titulo or not caminho:
         return False
+    if not caminho.endswith(f"{os.sep}{id_}.jsonl"):  # Codex: o nome mora no session_index.jsonl
+        caminho = os.path.join(pasta_codex(), "session_index.jsonl")
+        quando = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        linha = json.dumps({"id": id_, "thread_name": titulo, "updated_at": quando}, ensure_ascii=False, separators=(",", ":"))
+        with open(caminho, "a", encoding="utf-8") as f:
+            f.write(linha + "\n")
+        return True
     linha = json.dumps({"type": "custom-title", "customTitle": titulo, "sessionId": id_}, ensure_ascii=False, separators=(",", ":"))
     with open(caminho, "rb+") as f:
         # Sem quebra no fim, a linha nova colaria na última.
@@ -203,6 +302,7 @@ def ultimas(id_: str, quantas: int = 12, corte: int = 1500) -> list:
     caminho = arquivo_da_conversa(id_)
     if not caminho:
         return []
+    codex = not caminho.endswith(f"{os.sep}{id_}.jsonl")
     falas, sobra, BLOCO, MAX = [], b"", 1 << 21, 64 << 20
     with open(caminho, "rb") as f:
         fim = f.seek(0, os.SEEK_END)
@@ -215,16 +315,19 @@ def ultimas(id_: str, quantas: int = 12, corte: int = 1500) -> list:
             sobra = partes.pop(0) if ini > 0 else b""
             pos = ini
             for bruta in reversed(partes):
-                if b'"type":"user"' not in bruta and b'"type":"assistant"' not in bruta:
+                if codex:
+                    if b'"type":"response_item"' not in bruta or (b'"role":"user"' not in bruta and b'"role":"assistant"' not in bruta):
+                        continue
+                elif b'"type":"user"' not in bruta and b'"type":"assistant"' not in bruta:
                     continue
                 try:
                     d = json.loads(bruta.decode("utf-8", "replace"))
                 except ValueError:
                     continue
-                papel = d.get("type")
+                papel = (d.get("payload") or {}).get("role") if codex else d.get("type")
                 if papel not in ("user", "assistant"):
                     continue
-                texto = texto_da_mensagem(d)
+                texto = texto_codex(d, papel) if codex else texto_da_mensagem(d)
                 if not texto:
                     continue
                 if falas and falas[-1]["papel"] == papel:
@@ -287,7 +390,7 @@ def retomar(c: dict) -> None:
     painel, aba, novo_ws = achar(criado, "pane_id"), achar(criado, "tab_id"), achar(criado, "workspace_id")
     if not painel:
         raise RuntimeError("o herdr não devolveu o painel criado")
-    herdr("pane", "run", painel, COMANDO.format(id=c["id"]))
+    herdr("pane", "run", painel, comando(c))
     if not ws and novo_ws:
         herdr("workspace", "focus", novo_ws)
     if aba:
@@ -376,7 +479,7 @@ class Tela:
         elif pos >= self.topo + corpo:
             self.topo = pos - corpo + 1
         buf = ["\x1b[H\x1b[2J"]
-        buf.append("\x1b[1m" + ajustar(" Conversas do Claude", larg - 1) + "\x1b[0m\r\n")
+        buf.append("\x1b[1m" + ajustar(" Conversas do Claude e do Codex", larg - 1) + "\x1b[0m\r\n")
         buf.append("\x1b[2m" + ajustar(" ↑↓ escolher · Enter retomar · c copiar comando · r atualizar · Esc sair", larg - 1) + "\x1b[0m\r\n")
         for texto, estilo, idx in linhas[self.topo:self.topo + corpo]:
             if estilo == "grupo":
@@ -483,7 +586,7 @@ def main() -> int:
                 tela.carregar()
                 tela.aviso = "lista atualizada"
             elif k == "c" and tela.itens:
-                tela.aviso = copiar(COMANDO.format(id=tela.itens[tela.sel]["id"]))
+                tela.aviso = copiar(comando(tela.itens[tela.sel]))
             elif k == "enter" and tela.itens:
                 try:
                     retomar(tela.itens[tela.sel])

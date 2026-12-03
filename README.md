@@ -4,7 +4,7 @@ Mods para o [Herdr](https://herdr.dev), no app desktop (herdr-app) e no herdr de
 
 | Peça | Onde | O que faz |
 |---|---|---|
-| `mods/conversas` | herdr-app | Painel **Conversas** à direita, junto de Files e Changes: as últimas conversas do Claude Code de cada pasta (8 por página, ajustável no `− N +` do topo), com título, hora e ID, e o tamanho em disco de cada pasta. Clique retoma a conversa; botão direito copia o comando; o ícone de página abre um modal com as últimas falas, com um botão que inverte a ordem (a escolha vale para todos os modais); o lápis renomeia a conversa; o ícone de pasta abre a pasta do `.jsonl` da conversa no gerenciador de arquivos, com o arquivo selecionado (noutra máquina, copia o caminho); o campo do topo pesquisa por título, pasta ou ID; com mais de um computador no Herdr, botões trocam para as conversas do outro. |
+| `mods/conversas` | herdr-app | Painel **Conversas** à direita, junto de Files e Changes: as últimas conversas do Claude Code e do Codex de cada pasta, cada uma com o ícone do agente (8 por página, ajustável no `− N +` do topo), com título, hora e ID, e o tamanho em disco de cada pasta. Clique retoma a conversa; botão direito copia o comando; o ícone de página abre um modal com as últimas falas, com um botão que inverte a ordem (a escolha vale para todos os modais); o lápis renomeia a conversa; o ícone de pasta abre a pasta do `.jsonl` da conversa no gerenciador de arquivos, com o arquivo selecionado (noutra máquina, copia o caminho); o campo do topo pesquisa por título, pasta ou ID; com mais de um computador no Herdr, botões trocam para as conversas do outro. |
 | `mods/tabs-conversas` | herdr-app | Clone da barra de abas do Herdr com o botão **Conversas** ao lado de Files e Changes. |
 | `mods/menu-split` | herdr-app | Clone do menu de botão direito do terminal com um direcional de split (↑ ← → ↓), como num controle. |
 | `mods/temas` | herdr-app | Janela **Temas**: usa, instala (de herdr.dev, GitHub ou um tema `.json`) e apaga layouts e temas de cor, e volta ao padrão. |
@@ -178,6 +178,10 @@ sem uso com o herdr-app fechado; um usuário. A fase 2 leva a página para a aba
 
 - As conversas vêm de `~/.claude/projects/<pasta>/<id>.jsonl` (um arquivo por conversa; o nome é
   o ID). O título é o `aiTitle` que o Claude Code grava; sem ele, o primeiro pedido.
+- As do Codex vêm de `~/.codex/sessions/AAAA/MM/DD/rollout-*.jsonl` (pasta e ID na primeira
+  linha); o título é o nome em `~/.codex/session_index.jsonl`, senão o primeiro pedido. Cada
+  conversa leva `agente` (`claude` ou `codex`), que escolhe o ícone e o comando de retomar
+  (`codex resume <id>` no Codex).
 - `mods/conversas/conversas.py --listar` imprime a lista em JSON; o mod do app chama esse modo a
   cada 30 s. O popup do herdr de terminal é o mesmo script, sem `--listar`.
   O JSON sai com escapes `\uXXXX` porque o stdout de um pipe no Windows é cp1252.
