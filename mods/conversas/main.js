@@ -33,7 +33,7 @@ async function rodar(args, maquina, timeout) {
 const PLATAFORMA = { windows: "Windows", macos: "Mac", linux: "Linux" };
 const nomeMaquina = (m) => (shared("machine.names") ?? {})[m ?? ""] || (m ? m[0].toUpperCase() + m.slice(1) : PLATAFORMA[window()?.platform] ?? "Este computador");
 const COMANDO = (id) => `claude --dangerously-skip-permissions --resume ${id}`;
-const POR_PAGINA = 2;   // conversas por página em cada pasta
+const POR_PAGINA = 8;   // conversas por página em cada pasta, até a pessoa trocar no cabeçalho
 const LIMITE = 50;      // conversas por pasta pedidas ao coletor (as mais recentes)
 
 // Última lista lida de cada máquina, para o painel mostrar na hora e reler por trás.
@@ -106,6 +106,8 @@ export default class Conversas extends View {
     this.paginas = estado.paginas && typeof estado.paginas === "object" ? estado.paginas : {};
     // De qual máquina são as conversas mostradas (null: este computador); fica guardada também.
     this.maquina = typeof estado.maquina === "string" ? estado.maquina : null;
+    // Conversas por pasta (por página), escolhidas no "− N +" do cabeçalho; vai de 1 a LIMITE.
+    this.porPagina = Number.isInteger(estado.porPagina) ? Math.max(1, Math.min(LIMITE, estado.porPagina)) : POR_PAGINA;
     this.grupos = lerCache(this.maquina);
     this.vez = 0; // cada leitura leva um número: a resposta de uma máquina antiga é descartada
     this.lista = ScrollHandle.new();
@@ -116,7 +118,7 @@ export default class Conversas extends View {
   }
 
   salvar() {
-    localStorage.setItem("estado", JSON.stringify({ paginas: this.paginas, maquina: this.maquina }));
+    localStorage.setItem("estado", JSON.stringify({ paginas: this.paginas, maquina: this.maquina, porPagina: this.porPagina }));
   }
 
   trocarMaquina(m, cx) {
@@ -282,6 +284,23 @@ export default class Conversas extends View {
       .on_click((_e, cx) => { fazer(); cx.notify(); }).child(svg(icone).size(12));
   }
 
+  // "− N +": quantas conversas cada pasta mostra por página. Guardado junto do resto do estado.
+  porPasta(t) {
+    const passo = (id, texto, d) => {
+      const pode = d < 0 ? this.porPagina > 1 : this.porPagina < LIMITE;
+      return div().id(id).w(16).h(20).flex().items_center().justify_center().rounded(5)
+        .text_color(pode ? t.muted : t.border)
+        .when(pode, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .on_click((_e, cx) => { this.porPagina += d; this.salvar(); cx.notify(); }))
+        .child(texto);
+    };
+    return h_flex().id("cv-por-pasta").flex_none().gap(1).items_center().text_size(11).font_medium()
+      .tooltip("Conversas por pasta")
+      .child(passo("cv-menos", "−", -1))
+      .child(div().min_w(16).text_center().text_color(t.foreground).child(String(this.porPagina)))
+      .child(passo("cv-mais", "+", 1));
+  }
+
   render(cx) {
     const t = theme();
     if (props()?.conversa) return this.modal(t);
@@ -377,7 +396,7 @@ export default class Conversas extends View {
 
     const grupo = (g) => {
       const aberto = filtrando || this.abertos.has(g.cwd);
-      const total = filtrando ? 1 : Math.max(1, Math.ceil(g.conversas.length / POR_PAGINA));
+      const total = filtrando ? 1 : Math.max(1, Math.ceil(g.conversas.length / this.porPagina));
       const pagina = filtrando ? 0 : Math.min(this.paginas[g.cwd] ?? 0, total - 1);
       const ir = (d) => (_e, cx) => {
         cx.stop_propagation();
@@ -425,7 +444,7 @@ export default class Conversas extends View {
           .when(g.tamanho > 0, (el) => el.child(div().flex_none().text_size(10.5).font_normal().text_color(t.dim).child(tamanho(g.tamanho))))
           .child(div().flex_none().text_size(10.5).font_medium().text_color(t.muted).child(String(g.conversas.length)))
           .child(svg(`mods/workspace-chrome/chevron-${aberto ? "down" : "right"}.svg`).size(11).flex_none().text_color(t.dim)),
-        ...(aberto ? (filtrando ? g.conversas : g.conversas.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA)).map(linha) : []),
+        ...(aberto ? (filtrando ? g.conversas : g.conversas.slice(pagina * this.porPagina, (pagina + 1) * this.porPagina)).map(linha) : []),
       ];
     };
 
@@ -455,6 +474,7 @@ export default class Conversas extends View {
           .child(div().font_semibold().child("Conversas"))
           .child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(`${total}`))
           .child(div().flex_1())
+          .child(this.porPasta(t))
           .child(this.acao(t, "cv-abrir", "Expandir todas", "mods/workspace-chrome/chevron-down.svg", () => this.todas(true)))
           .child(this.acao(t, "cv-fechar", "Recolher todas", "mods/workspace-chrome/chevron-right.svg", () => this.todas(false)))
           .child(
