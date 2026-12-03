@@ -385,9 +385,9 @@ export default class Conversas extends View {
     const meu = this.foco?.maquina === this.maquina
       ? filtrados.filter(naPasta).reduce((a, g) => (!a || g.cwd.length > a.cwd.length ? g : a), null)
       : null;
-    // Pasta do foco fora da lista (ela mesma, não um ancestral como D:): relê uma vez por troca de foco,
-    // o único reload automático.
-    if (this.foco?.maquina === this.maquina && !this.carregando && this.releu !== this.chaveFoco && !this.grupos.some((g) => norm(g.cwd) === this.foco.cwd)) {
+    // Relê uma vez por troca de foco, o único reload automático: a lista guardada mostra na hora, mas
+    // fica velha (conversas novas da pasta, que já estava na lista, não apareciam até o ↻).
+    if (this.foco?.maquina === this.maquina && !this.carregando && this.releu !== this.chaveFoco) {
       this.releu = this.chaveFoco;
       cx.timer.after(0, (cx) => this.carregar(cx));
     }
