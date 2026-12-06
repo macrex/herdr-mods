@@ -479,18 +479,19 @@ export default class Conversas extends View {
           })
           .child(svg("mods/workspace-chrome/folder.svg").size(14).flex_none().text_color(t.accent))
           .child(div().flex_1().min_w(0).truncate().child(nome(g.cwd)))
-          .when(novo, (el) => el.child(h_flex().flex_none().gap(2).items_center().font_normal()
-            .child(this.lancar(t, `cnt-${g.cwd}`, "Novo terminal nesta pasta", svg("mods/workspace-chrome/plus.svg").size(13), g.cwd, null))
-            .children(AGENTES_NOVOS.filter((k) => icones?.[k]).map((k) =>
-              this.lancar(t, `cna-${k}-${g.cwd}`, `${icones[k].name} nesta pasta`, iconeAgente(k, t), g.cwd, icones[k].run)))))
           // Paginação da pasta: ‹ 1/5 ›, só aberta e com mais de uma página.
           .when(aberto && total > 1, (el) => el.child(h_flex().flex_none().gap(1).items_center().text_size(11).font_medium()
             .child(seta(`cp-${g.cwd}`, "‹", -1, pagina > 0))
             .child(div().text_color(t.muted).child(`${pagina + 1}/${total}`))
             .child(seta(`cn-${g.cwd}`, "›", 1, pagina < total - 1))))
+          .when(novo, (el) => el.child(h_flex().flex_none().gap(2).items_center().font_normal()
+            .child(this.lancar(t, `cnt-${g.cwd}`, "Novo terminal nesta pasta", svg("icons/shell.svg").size(13), g.cwd, null))
+            .children(AGENTES_NOVOS.filter((k) => icones?.[k]).map((k) =>
+              this.lancar(t, `cna-${k}-${g.cwd}`, `${icones[k].name} nesta pasta`, iconeAgente(k, t), g.cwd, icones[k].run)))))
           // Tamanho em disco da pasta do projeto em ~/.claude/projects (conversas, subagentes, anexos).
-          .when(g.tamanho > 0, (el) => el.child(div().flex_none().text_size(10.5).font_normal().text_color(t.dim).child(tamanho(g.tamanho))))
-          .child(div().flex_none().text_size(10.5).font_medium().text_color(t.muted).child(String(g.conversas.length)))
+          // Largura fixa e à direita: os botões, o tamanho e o total ficam alinhados de uma pasta para outra.
+          .child(div().w(46).flex_none().text_right().text_size(10.5).font_normal().text_color(t.dim).child(g.tamanho > 0 ? tamanho(g.tamanho) : ""))
+          .child(div().w(18).flex_none().text_right().text_size(10.5).font_medium().text_color(t.muted).child(String(g.conversas.length)))
           .child(svg(`mods/workspace-chrome/chevron-${aberto ? "down" : "right"}.svg`).size(11).flex_none().text_color(t.dim)),
         ...(aberto ? (filtrando ? g.conversas : g.conversas.slice(pagina * this.porPagina, (pagina + 1) * this.porPagina)).map(linha) : []),
       ];
