@@ -131,6 +131,9 @@ export default class Conversas extends View {
     this.paginas = estado.paginas && typeof estado.paginas === "object" ? estado.paginas : {};
     // De qual máquina são as conversas mostradas (null: este computador); fica guardada também.
     this.maquina = typeof estado.maquina === "string" ? estado.maquina : null;
+    // Novo space aberto pelo + de uma máquina: vem nela ("" é este computador) e o foco não a troca.
+    this.fixa = typeof props()?.maquina === "string";
+    if (this.fixa) this.maquina = props().maquina || null;
     // Conversas por pasta (por página), escolhidas no "− N +" do cabeçalho; vai de 1 a LIMITE.
     this.porPagina = Number.isInteger(estado.porPagina) ? Math.max(1, Math.min(LIMITE, estado.porPagina)) : POR_PAGINA;
     this.grupos = lerCache(this.maquina);
@@ -350,7 +353,7 @@ export default class Conversas extends View {
       this.abertos = new Set();
       this.abrirFoco = true;
       // Depois do render: cx.spawn roda o corpo já, e o cx.notify() de carregar() lança durante o render.
-      cx.timer.after(0, (cx) => this.focar(foco.maquina, cx));
+      cx.timer.after(0, (cx) => this.focar(this.fixa ? this.maquina : foco.maquina, cx));
     }
     // Ícone que abre o modal das últimas falas, sem retomar a conversa.
     const ver = (c) => div().id(`cvv-${c.id}`).size(20).flex_none().flex().items_center().justify_center().rounded(5)
