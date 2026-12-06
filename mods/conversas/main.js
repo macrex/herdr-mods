@@ -64,16 +64,22 @@ function quando(seg) {
   return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
-// Aba nova no space que já está nessa pasta, na máquina da conversa; senão, um space novo nela lá.
-function retomar(c, maquina) {
-  const alvo = norm(c.cwd);
+// Aba nova no space que já está nessa pasta, na máquina dada; senão, um space novo nela lá.
+// argv null: só o terminal. machine "" é este computador (sem ela, o space.new iria para a máquina do foco).
+function abrirEm(cwd, argvs, maquina, name) {
+  const alvo = norm(cwd);
   const todos = spaces().filter((s) => (s.machine ?? null) === (maquina ?? null));
   const aba = panes().find((p) => norm(p.cwd) === alvo && todos.some((s) => s.tabs.some((t) => t.id === p.tab)))?.tab;
   const porPainel = aba && todos.find((s) => s.tabs.some((t) => t.id === aba))?.id;
   const space = porPainel ?? todos.find((s) => norm(s.folder) === alvo)?.id;
-  if (space) run("tab.new", { space, folder: c.cwd, argv: argv(c), name: c.titulo.slice(0, 24) });
-  else run("space.new", { folder: c.cwd, argv: argv(c), ...(maquina ? { machine: maquina } : {}) });
+  const extra = { ...(argvs ? { argv: argvs } : {}), ...(name ? { name } : {}) };
+  if (space) run("tab.new", { space, folder: cwd, ...extra });
+  else run("space.new", { folder: cwd, ...extra, machine: maquina ?? "" });
 }
+const retomar = (c, maquina) => abrirEm(c.cwd, argv(c), maquina, c.titulo.slice(0, 24));
+
+// Agentes que o diálogo do + dos Spaces oferece em cada pasta (chaves da tabela knownAgents).
+const AGENTES_NOVOS = ["claude", "pi", "antigravity", "codex"];
 
 // Ícone de cada agente, da tabela de programas do app (o mesmo da lista de Agents): carregado uma vez.
 let icones = null;
@@ -298,6 +304,15 @@ export default class Conversas extends View {
         .children((this.invertido ? [...(this.falas ?? [])].reverse() : this.falas ?? []).map(fala)));
   }
 
+  // Diálogo do + dos Spaces: abre a pasta com um terminal (argv null) ou um agente e fecha o diálogo.
+  lancar(t, id, dica, icone, cwd, argvs) {
+    return div().id(id).size(22).flex_none().flex().items_center().justify_center().rounded(5).text_color(t.muted).cursor_pointer()
+      .hover((s) => s.bg(t.background).text_color(t.foreground)).tooltip(dica)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { cx.stop_propagation(); abrirEm(cwd, argvs, this.maquina); closeOverlay(props().overlay); })
+      .child(icone);
+  }
+
   acao(t, id, dica, icone, fazer) {
     return div().id(id).size(22).flex().items_center().justify_center().rounded(5).text_color(t.dim).cursor_pointer()
       .hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(dica)
@@ -324,6 +339,8 @@ export default class Conversas extends View {
   render(cx) {
     const t = theme();
     if (props()?.conversa) return this.modal(t);
+    // Aberto pelo + dos Spaces: cada pasta ganha os botões de abrir um terminal ou um agente nela.
+    const novo = props()?.novo === true;
     // Lido a cada render: um painel escondido não renderiza, então detectar a abertura perdia trocas de foco.
     const f = focused(), s = spaces().find((x) => x.id === f?.space);
     const foco = s && { cwd: norm(f.cwd ?? s.folder), maquina: s.machine ?? null };
@@ -377,7 +394,7 @@ export default class Conversas extends View {
         // Editando o nome, a linha não retoma a conversa nem mostra a dica.
         .when(this.editando !== c.id, (el) => el
           .tooltip(`Clique: retomar · botão direito: copiar\n${COMANDO(c)}`)
-          .on_click(() => retomar(c, this.maquina)))
+          .on_click(() => { retomar(c, this.maquina); if (novo) closeOverlay(props().overlay); }))
         .on_mouse_down("right", (_e, cx) => {
           cx.stop_propagation();
           cx.write_to_clipboard(COMANDO(c));
@@ -456,6 +473,10 @@ export default class Conversas extends View {
           })
           .child(svg("mods/workspace-chrome/folder.svg").size(14).flex_none().text_color(t.accent))
           .child(div().flex_1().min_w(0).truncate().child(nome(g.cwd)))
+          .when(novo, (el) => el.child(h_flex().flex_none().gap(2).items_center().font_normal()
+            .child(this.lancar(t, `cnt-${g.cwd}`, "Novo terminal nesta pasta", svg("mods/workspace-chrome/plus.svg").size(13), g.cwd, null))
+            .children(AGENTES_NOVOS.filter((k) => icones?.[k]).map((k) =>
+              this.lancar(t, `cna-${k}-${g.cwd}`, `${icones[k].name} nesta pasta`, iconeAgente(k, t), g.cwd, icones[k].run)))))
           // Paginação da pasta: ‹ 1/5 ›, só aberta e com mais de uma página.
           .when(aberto && total > 1, (el) => el.child(h_flex().flex_none().gap(1).items_center().text_size(11).font_medium()
             .child(seta(`cp-${g.cwd}`, "‹", -1, pagina > 0))
@@ -492,7 +513,7 @@ export default class Conversas extends View {
           .items_center()
           .border_b(1)
           .border_color(t.border)
-          .child(div().font_semibold().child("Conversas"))
+          .child(div().font_semibold().child(novo ? "Novo space" : "Conversas"))
           .child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(`${total}`))
           .child(div().flex_1())
           .child(this.porPasta(t))
