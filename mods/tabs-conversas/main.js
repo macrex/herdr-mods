@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, nextCommand, focused, hc, checking, appHome, readTextFile, writeTextFile } from "herdr";
+import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, nextCommand, focused, hc, checking, appHome, readTextFile, writeTextFile, layoutOptions } from "herdr";
 
 // Ctrl+V de terminal (keys.json: "ctrl-v": "tabs-conversas.colar"). Com texto no clipboard, ou
 // num terminal de outra máquina, faz o mesmo que o terminal.paste_image do Herdr. Num terminal
@@ -194,7 +194,9 @@ export default class Tabs extends View {
       : 10;
     const panel = find(root, "panel"), body = find(root, "panel-body");
     // Conversas (mod conversas) e Conexão (mod conexao) entram sempre; Files e Changes seguem a escolha da pessoa.
-    const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "conversas", "conexao"];
+    // Cada botão some com a opção dele (id com _ no lugar de -) desligada em Settings > Look.
+    const opcoes = layoutOptions();
+    const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "conversas", "conexao"].filter((p) => opcoes[p.replace(/-/g, "_")] !== false);
     this.syncPanel(space, panel, body, enabled);
     const panelButton = (id, label, icon) => {
       const on = panel && !panel.hidden && body?.active === id;
@@ -215,8 +217,8 @@ export default class Tabs extends View {
       .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
-      .child(panelButton("conversas", "Conversas", "mods/conversas/conversas.svg"))
-      .child(panelButton("conexao", "Conexão", "mods/conexao/conexao.svg"))
+      .when(enabled.includes("conversas"), el => el.child(panelButton("conversas", "Conversas", "mods/conversas/conversas.svg")))
+      .when(enabled.includes("conexao"), el => el.child(panelButton("conexao", "Conexão", "mods/conexao/conexao.svg")))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/tabs-conversas/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/tabs-conversas/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
         .child(button("close-window", w.platform === "windows" ? svg("mods/tabs-conversas/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));

@@ -5,6 +5,32 @@
     "version": "0.1.16"
   },
   "type": "row",
+  "options": {
+    "files": {
+      "kind": "switch",
+      "label": "Files",
+      "description": "Mostra o botão Files na barra de cima.",
+      "default": true
+    },
+    "changes": {
+      "kind": "switch",
+      "label": "Changes",
+      "description": "Mostra o botão Changes na barra de cima.",
+      "default": true
+    },
+    "conversas": {
+      "kind": "switch",
+      "label": "Conversas",
+      "description": "Mostra o botão Conversas na barra de cima.",
+      "default": true
+    },
+    "conexao": {
+      "kind": "switch",
+      "label": "Conexão",
+      "description": "Mostra o botão Conexão na barra de cima.",
+      "default": true
+    }
+  },
   "children": [
     {
       "id": "sidebar",
