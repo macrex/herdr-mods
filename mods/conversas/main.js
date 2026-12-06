@@ -156,6 +156,7 @@ export default class Conversas extends View {
     this.grupos = lerCache(this.maquina);
     this.erro = null;
     this.editando = null;
+    this.abrirFoco = true; // a pasta da janela com o foco abre também na lista da outra máquina
     this.salvar();
     // Com a lista dessa máquina já lida, só troca, sem reler.
     if (this.grupos.length) { this.vez++; this.carregando = false; cx.notify(); }
@@ -422,17 +423,19 @@ export default class Conversas extends View {
       ? this.grupos.map((g) => ({ ...g, conversas: g.conversas.filter((c) => bate(g, c)) })).filter((g) => g.conversas.length)
       : this.grupos;
     // A pasta da janela com o foco (a mais funda que contém o cwd dela) vai primeiro, destacada e aberta.
-    const naPasta = (g) => this.foco.cwd === norm(g.cwd) || this.foco.cwd.startsWith(norm(g.cwd) + "\\");
-    const meu = this.foco?.maquina === this.maquina
-      ? filtrados.filter(naPasta).reduce((a, g) => (!a || g.cwd.length > a.cwd.length ? g : a), null)
-      : null;
+    // Noutra máquina o caminho não bate: vale a pasta de mesmo nome (PokeBG aqui e no Mac).
+    const naPasta = this.foco?.maquina === this.maquina
+      ? (g) => this.foco.cwd === norm(g.cwd) || this.foco.cwd.startsWith(norm(g.cwd) + "\\")
+      : (g) => norm(nome(g.cwd)) === norm(nome(this.foco.cwd));
+    const meu = this.foco ? filtrados.filter(naPasta).reduce((a, g) => (!a || g.cwd.length > a.cwd.length ? g : a), null) : null;
     // Relê uma vez por troca de foco, o único reload automático: a lista guardada mostra na hora, mas
     // fica velha (conversas novas da pasta, que já estava na lista, não apareciam até o ↻).
     if (this.foco?.maquina === this.maquina && !this.carregando && this.releu !== this.chaveFoco) {
       this.releu = this.chaveFoco;
       cx.timer.after(0, (cx) => this.carregar(cx));
     }
-    if (meu && this.abrirFoco) { this.abrirFoco = false; this.abertos = new Set([meu.cwd]); }
+    // No diálogo Novo space a pasta do foco vem primeiro e destacada, mas fechada como as outras.
+    if (meu && this.abrirFoco) { this.abrirFoco = false; this.abertos = new Set(novo ? [] : [meu.cwd]); }
     const visiveis = meu ? [meu, ...filtrados.filter((g) => g !== meu)] : filtrados;
 
     const grupo = (g) => {
