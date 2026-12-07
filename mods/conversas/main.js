@@ -439,8 +439,11 @@ export default class Conversas extends View {
     const visiveis = meu ? [meu, ...filtrados.filter((g) => g !== meu)] : filtrados;
 
     const grupo = (g) => {
-      const aberto = filtrando || this.abertos.has(g.cwd);
-      const total = filtrando ? 1 : Math.max(1, Math.ceil(g.conversas.length / this.porPagina));
+      // No diálogo Novo space a pesquisa só filtra as pastas; elas abrem no clique.
+      const aberto = (filtrando && !novo) || this.abertos.has(g.cwd);
+      // O diálogo Novo space mostra só as 10 conversas mais recentes de cada pasta, sem páginas.
+      const porPagina = novo ? 10 : this.porPagina;
+      const total = filtrando || novo ? 1 : Math.max(1, Math.ceil(g.conversas.length / porPagina));
       const pagina = filtrando ? 0 : Math.min(this.paginas[g.cwd] ?? 0, total - 1);
       const ir = (d) => (_e, cx) => {
         cx.stop_propagation();
@@ -493,7 +496,7 @@ export default class Conversas extends View {
           .child(div().w(46).flex_none().text_right().text_size(10.5).font_normal().text_color(t.dim).child(g.tamanho > 0 ? tamanho(g.tamanho) : ""))
           .child(div().w(18).flex_none().text_right().text_size(10.5).font_medium().text_color(t.muted).child(String(g.conversas.length)))
           .child(svg(`mods/workspace-chrome/chevron-${aberto ? "down" : "right"}.svg`).size(11).flex_none().text_color(t.dim)),
-        ...(aberto ? (filtrando ? g.conversas : g.conversas.slice(pagina * this.porPagina, (pagina + 1) * this.porPagina)).map(linha) : []),
+        ...(aberto ? (filtrando ? g.conversas : g.conversas.slice(pagina * porPagina, (pagina + 1) * porPagina)).map(linha) : []),
       ];
     };
 
@@ -523,7 +526,7 @@ export default class Conversas extends View {
           .child(div().font_semibold().child(novo ? "Novo space" : "Conversas"))
           .child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(`${total}`))
           .child(div().flex_1())
-          .child(this.porPasta(t))
+          .when(!novo, (el) => el.child(this.porPasta(t)))
           .child(this.acao(t, "cv-abrir", "Expandir todas", "mods/workspace-chrome/chevron-down.svg", () => this.todas(true)))
           .child(this.acao(t, "cv-fechar", "Recolher todas", "mods/workspace-chrome/chevron-right.svg", () => this.todas(false)))
           .child(
@@ -536,7 +539,12 @@ export default class Conversas extends View {
               .tooltip("Atualizar")
               .on_click((_e, cx) => this.carregar(cx))
               .child(this.carregando ? "…" : "↻"),
-          ),
+          )
+          // O + de antes do diálogo: cria o space direto, na máquina escolhida.
+          .when(novo, (el) => el.child(this.acao(t, "cv-novo-space", "Novo space", "mods/workspace-chrome/plus.svg", () => {
+            run("space.new", { machine: this.maquina ?? "" });
+            closeOverlay(props().overlay);
+          }))),
       )
       // Com mais de uma máquina no herdr, um seletor troca de qual delas são as conversas.
       .when(maquinas.length > 1, (el) => el.child(h_flex().flex_none().px(10).pt(8).gap(4)
