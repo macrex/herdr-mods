@@ -440,7 +440,9 @@ export default class Conversas extends View {
 
     const grupo = (g) => {
       const aberto = filtrando || this.abertos.has(g.cwd);
-      const total = filtrando ? 1 : Math.max(1, Math.ceil(g.conversas.length / this.porPagina));
+      // O diálogo Novo space mostra só as 10 conversas mais recentes de cada pasta, sem páginas.
+      const porPagina = novo ? 10 : this.porPagina;
+      const total = filtrando || novo ? 1 : Math.max(1, Math.ceil(g.conversas.length / porPagina));
       const pagina = filtrando ? 0 : Math.min(this.paginas[g.cwd] ?? 0, total - 1);
       const ir = (d) => (_e, cx) => {
         cx.stop_propagation();
@@ -493,7 +495,7 @@ export default class Conversas extends View {
           .child(div().w(46).flex_none().text_right().text_size(10.5).font_normal().text_color(t.dim).child(g.tamanho > 0 ? tamanho(g.tamanho) : ""))
           .child(div().w(18).flex_none().text_right().text_size(10.5).font_medium().text_color(t.muted).child(String(g.conversas.length)))
           .child(svg(`mods/workspace-chrome/chevron-${aberto ? "down" : "right"}.svg`).size(11).flex_none().text_color(t.dim)),
-        ...(aberto ? (filtrando ? g.conversas : g.conversas.slice(pagina * this.porPagina, (pagina + 1) * this.porPagina)).map(linha) : []),
+        ...(aberto ? (filtrando ? g.conversas : g.conversas.slice(pagina * porPagina, (pagina + 1) * porPagina)).map(linha) : []),
       ];
     };
 
@@ -523,7 +525,7 @@ export default class Conversas extends View {
           .child(div().font_semibold().child(novo ? "Novo space" : "Conversas"))
           .child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(`${total}`))
           .child(div().flex_1())
-          .child(this.porPasta(t))
+          .when(!novo, (el) => el.child(this.porPasta(t)))
           .child(this.acao(t, "cv-abrir", "Expandir todas", "mods/workspace-chrome/chevron-down.svg", () => this.todas(true)))
           .child(this.acao(t, "cv-fechar", "Recolher todas", "mods/workspace-chrome/chevron-right.svg", () => this.todas(false)))
           .child(
