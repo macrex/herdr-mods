@@ -536,7 +536,12 @@ export default class Conversas extends View {
               .tooltip("Atualizar")
               .on_click((_e, cx) => this.carregar(cx))
               .child(this.carregando ? "…" : "↻"),
-          ),
+          )
+          // O + de antes do diálogo: cria o space direto, na máquina escolhida.
+          .when(novo, (el) => el.child(this.acao(t, "cv-novo-space", "Novo space", "mods/workspace-chrome/plus.svg", () => {
+            run("space.new", { machine: this.maquina ?? "" });
+            closeOverlay(props().overlay);
+          }))),
       )
       // Com mais de uma máquina no herdr, um seletor troca de qual delas são as conversas.
       .when(maquinas.length > 1, (el) => el.child(h_flex().flex_none().px(10).pt(8).gap(4)
