@@ -131,6 +131,9 @@ export default class Conversas extends View {
     this.paginas = estado.paginas && typeof estado.paginas === "object" ? estado.paginas : {};
     // De qual máquina são as conversas mostradas (null: este computador); fica guardada também.
     this.maquina = typeof estado.maquina === "string" ? estado.maquina : null;
+    // Novo space aberto pelo + de uma máquina: vem nela ("" é este computador) e o foco não a troca.
+    this.fixa = typeof props()?.maquina === "string";
+    if (this.fixa) this.maquina = props().maquina || null;
     // Conversas por pasta (por página), escolhidas no "− N +" do cabeçalho; vai de 1 a LIMITE.
     this.porPagina = Number.isInteger(estado.porPagina) ? Math.max(1, Math.min(LIMITE, estado.porPagina)) : POR_PAGINA;
     this.grupos = lerCache(this.maquina);
@@ -153,6 +156,7 @@ export default class Conversas extends View {
     this.grupos = lerCache(this.maquina);
     this.erro = null;
     this.editando = null;
+    this.abrirFoco = true; // a pasta da janela com o foco abre também na lista da outra máquina
     this.salvar();
     // Com a lista dessa máquina já lida, só troca, sem reler.
     if (this.grupos.length) { this.vez++; this.carregando = false; cx.notify(); }
@@ -350,7 +354,7 @@ export default class Conversas extends View {
       this.abertos = new Set();
       this.abrirFoco = true;
       // Depois do render: cx.spawn roda o corpo já, e o cx.notify() de carregar() lança durante o render.
-      cx.timer.after(0, (cx) => this.focar(foco.maquina, cx));
+      cx.timer.after(0, (cx) => this.focar(this.fixa ? this.maquina : foco.maquina, cx));
     }
     // Ícone que abre o modal das últimas falas, sem retomar a conversa.
     const ver = (c) => div().id(`cvv-${c.id}`).size(20).flex_none().flex().items_center().justify_center().rounded(5)
@@ -419,17 +423,19 @@ export default class Conversas extends View {
       ? this.grupos.map((g) => ({ ...g, conversas: g.conversas.filter((c) => bate(g, c)) })).filter((g) => g.conversas.length)
       : this.grupos;
     // A pasta da janela com o foco (a mais funda que contém o cwd dela) vai primeiro, destacada e aberta.
-    const naPasta = (g) => this.foco.cwd === norm(g.cwd) || this.foco.cwd.startsWith(norm(g.cwd) + "\\");
-    const meu = this.foco?.maquina === this.maquina
-      ? filtrados.filter(naPasta).reduce((a, g) => (!a || g.cwd.length > a.cwd.length ? g : a), null)
-      : null;
+    // Noutra máquina o caminho não bate: vale a pasta de mesmo nome (PokeBG aqui e no Mac).
+    const naPasta = this.foco?.maquina === this.maquina
+      ? (g) => this.foco.cwd === norm(g.cwd) || this.foco.cwd.startsWith(norm(g.cwd) + "\\")
+      : (g) => norm(nome(g.cwd)) === norm(nome(this.foco.cwd));
+    const meu = this.foco ? filtrados.filter(naPasta).reduce((a, g) => (!a || g.cwd.length > a.cwd.length ? g : a), null) : null;
     // Relê uma vez por troca de foco, o único reload automático: a lista guardada mostra na hora, mas
     // fica velha (conversas novas da pasta, que já estava na lista, não apareciam até o ↻).
     if (this.foco?.maquina === this.maquina && !this.carregando && this.releu !== this.chaveFoco) {
       this.releu = this.chaveFoco;
       cx.timer.after(0, (cx) => this.carregar(cx));
     }
-    if (meu && this.abrirFoco) { this.abrirFoco = false; this.abertos = new Set([meu.cwd]); }
+    // No diálogo Novo space a pasta do foco vem primeiro e destacada, mas fechada como as outras.
+    if (meu && this.abrirFoco) { this.abrirFoco = false; this.abertos = new Set(novo ? [] : [meu.cwd]); }
     const visiveis = meu ? [meu, ...filtrados.filter((g) => g !== meu)] : filtrados;
 
     const grupo = (g) => {
@@ -473,18 +479,19 @@ export default class Conversas extends View {
           })
           .child(svg("mods/workspace-chrome/folder.svg").size(14).flex_none().text_color(t.accent))
           .child(div().flex_1().min_w(0).truncate().child(nome(g.cwd)))
-          .when(novo, (el) => el.child(h_flex().flex_none().gap(2).items_center().font_normal()
-            .child(this.lancar(t, `cnt-${g.cwd}`, "Novo terminal nesta pasta", svg("mods/workspace-chrome/plus.svg").size(13), g.cwd, null))
-            .children(AGENTES_NOVOS.filter((k) => icones?.[k]).map((k) =>
-              this.lancar(t, `cna-${k}-${g.cwd}`, `${icones[k].name} nesta pasta`, iconeAgente(k, t), g.cwd, icones[k].run)))))
           // Paginação da pasta: ‹ 1/5 ›, só aberta e com mais de uma página.
           .when(aberto && total > 1, (el) => el.child(h_flex().flex_none().gap(1).items_center().text_size(11).font_medium()
             .child(seta(`cp-${g.cwd}`, "‹", -1, pagina > 0))
             .child(div().text_color(t.muted).child(`${pagina + 1}/${total}`))
             .child(seta(`cn-${g.cwd}`, "›", 1, pagina < total - 1))))
+          .when(novo, (el) => el.child(h_flex().flex_none().gap(2).items_center().font_normal()
+            .child(this.lancar(t, `cnt-${g.cwd}`, "Novo terminal nesta pasta", svg("icons/shell.svg").size(13), g.cwd, null))
+            .children(AGENTES_NOVOS.filter((k) => icones?.[k]).map((k) =>
+              this.lancar(t, `cna-${k}-${g.cwd}`, `${icones[k].name} nesta pasta`, iconeAgente(k, t), g.cwd, icones[k].run)))))
           // Tamanho em disco da pasta do projeto em ~/.claude/projects (conversas, subagentes, anexos).
-          .when(g.tamanho > 0, (el) => el.child(div().flex_none().text_size(10.5).font_normal().text_color(t.dim).child(tamanho(g.tamanho))))
-          .child(div().flex_none().text_size(10.5).font_medium().text_color(t.muted).child(String(g.conversas.length)))
+          // Largura fixa e à direita: os botões, o tamanho e o total ficam alinhados de uma pasta para outra.
+          .child(div().w(46).flex_none().text_right().text_size(10.5).font_normal().text_color(t.dim).child(g.tamanho > 0 ? tamanho(g.tamanho) : ""))
+          .child(div().w(18).flex_none().text_right().text_size(10.5).font_medium().text_color(t.muted).child(String(g.conversas.length)))
           .child(svg(`mods/workspace-chrome/chevron-${aberto ? "down" : "right"}.svg`).size(11).flex_none().text_color(t.dim)),
         ...(aberto ? (filtrando ? g.conversas : g.conversas.slice(pagina * this.porPagina, (pagina + 1) * this.porPagina)).map(linha) : []),
       ];

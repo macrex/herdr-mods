@@ -67,6 +67,8 @@ const PLATFORM = { windows: "Windows", macos: "Mac", linux: "Linux" };
 // Um nome dado à mão (clique no nome no cabeçalho da máquina) fica em shared "machine.names",
 // com "" para este computador.
 const nome = (m) => (shared("machine.names") ?? {})[m ?? ""] || (m ? m[0].toUpperCase() + m.slice(1) : PLATFORM[window()?.platform] ?? "This computer");
+// Diálogo Novo space do mod conversas; maquina ("" para este computador) já vem escolhida nele.
+const novoSpace = (maquina) => openOverlay({ mod: "conversas", kind: "dialog", width: 720, height: 620, props: { novo: true, ...(maquina === undefined ? {} : { maquina }) } });
 
 // A cor dos agentes de cada máquina remota, em shared "machine.colors" (lida também
 // pelo agents-icones): um nome de cor do tema, "off" para nenhuma; sem escolha, ansi5.
@@ -447,7 +449,7 @@ export default class Spaces extends View {
               .on_click((_e, cx) => { cx.stop_propagation(); this.reconnect(machine, cx); })
               .child(repair?.busy ? "Connecting…" : "Connect"))))
           .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).hover(s => s.bg(t.hover).text_color(t.foreground))
-            .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
+            .on_click((_e, cx) => { cx.stop_propagation(); novoSpace(m ?? ""); }).child("+")))
           .when(Boolean(m), el => el.child(div().id(`machine-color-${m}`).size(10).rounded(3).flex_none().cursor_pointer()
             .border_1().border_color(machineTint(t, m) ?? t.dim).bg(machineTint(t, m) ? machineTint(t, m) + "66" : t.chrome)
             .tooltip(`Cor dos agentes de ${m}: clique para trocar`)
@@ -460,7 +462,7 @@ export default class Spaces extends View {
           .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none()));
       const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().rounded(7)
         .text_size(12).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
-        .on_click(() => run("space.new", { machine: m ?? "" }))
+        .on_click(() => novoSpace(m ?? ""))
         .when(collapsed, el => el.w(RAIL_CELL).rounded(6).justify_center().tooltip(`New space on ${nome(m)}`)
           .child(h_flex().size(18).rounded(5).border_1().border_color(t.dim).items_center().justify_center()
             .child(svg("mods/workspace-chrome/plus.svg").size(10))))
@@ -620,7 +622,7 @@ export default class Spaces extends View {
         .child(div().id("space-new").size(26).flex_none().flex().items_center().justify_center().rounded(6).hover(s => s.bg(t.hover).text_color(t.foreground))
           // O + abre as pastas (as do painel Conversas) para escolher onde abrir um terminal ou um agente.
           .tooltip("Novo space numa pasta")
-          .on_click(() => openOverlay({ mod: "conversas", kind: "dialog", width: 720, height: 620, props: { novo: true } }))
+          .on_click(() => novoSpace())
           .child(svg("mods/workspace-chrome/plus.svg").size(14))))
       .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).pb(14).overflow_y_scrollbar().mode("always").track_scroll(this.scroll)
         // A block above (another mod's) growing, or the window resizing, shrinks this list and can push the active space out.
