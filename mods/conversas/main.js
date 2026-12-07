@@ -439,7 +439,8 @@ export default class Conversas extends View {
     const visiveis = meu ? [meu, ...filtrados.filter((g) => g !== meu)] : filtrados;
 
     const grupo = (g) => {
-      const aberto = filtrando || this.abertos.has(g.cwd);
+      // No diálogo Novo space a pesquisa só filtra as pastas; elas abrem no clique.
+      const aberto = (filtrando && !novo) || this.abertos.has(g.cwd);
       // O diálogo Novo space mostra só as 10 conversas mais recentes de cada pasta, sem páginas.
       const porPagina = novo ? 10 : this.porPagina;
       const total = filtrando || novo ? 1 : Math.max(1, Math.ceil(g.conversas.length / porPagina));
