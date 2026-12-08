@@ -64,6 +64,11 @@ function quando(seg) {
   return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
+// Última vez que cada pasta abriu uma sessão por aqui (terminal, agente ou conversa retomada), em ms,
+// por "<máquina> <pasta>": ordena as pastas. No shared, que vai para arquivo e vale para o painel e o diálogo.
+const ACESSOS = "conversas.acessos";
+const chaveAcesso = (cwd, maquina) => `${maquina ?? ""} ${norm(cwd)}`;
+
 // Aba nova no space que já está nessa pasta, na máquina dada; senão, um space novo nela lá.
 // argv null: só o terminal. machine "" é este computador (sem ela, o space.new iria para a máquina do foco).
 function abrirEm(cwd, argvs, maquina, name) {
@@ -72,6 +77,7 @@ function abrirEm(cwd, argvs, maquina, name) {
   const aba = panes().find((p) => norm(p.cwd) === alvo && todos.some((s) => s.tabs.some((t) => t.id === p.tab)))?.tab;
   const porPainel = aba && todos.find((s) => s.tabs.some((t) => t.id === aba))?.id;
   const space = porPainel ?? todos.find((s) => norm(s.folder) === alvo)?.id;
+  setShared(ACESSOS, { ...(shared(ACESSOS) ?? {}), [chaveAcesso(cwd, maquina)]: Date.now() });
   const extra = { ...(argvs ? { argv: argvs } : {}), ...(name ? { name } : {}) };
   if (space) run("tab.new", { space, folder: cwd, ...extra });
   else run("space.new", { folder: cwd, ...extra, machine: maquina ?? "" });
@@ -434,9 +440,14 @@ export default class Conversas extends View {
       this.releu = this.chaveFoco;
       cx.timer.after(0, (cx) => this.carregar(cx));
     }
-    // No diálogo Novo space a pasta do foco vem primeiro e destacada, mas fechada como as outras.
+    // No diálogo Novo space a pasta do foco fica destacada, mas fechada como as outras.
     if (meu && this.abrirFoco) { this.abrirFoco = false; this.abertos = new Set(novo ? [] : [meu.cwd]); }
-    const visiveis = meu ? [meu, ...filtrados.filter((g) => g !== meu)] : filtrados;
+    // As pastas abertas por aqui mais recentemente vêm antes; as nunca abertas seguem na ordem do coletor
+    // (sort estável). No painel a pasta do foco ainda vai primeiro; no diálogo Novo space, não.
+    const acessos = shared(ACESSOS) ?? {};
+    const acesso = (g) => acessos[chaveAcesso(g.cwd, this.maquina)] ?? 0;
+    const ordenados = [...filtrados].sort((a, b) => acesso(b) - acesso(a));
+    const visiveis = meu && !novo ? [meu, ...ordenados.filter((g) => g !== meu)] : ordenados;
 
     const grupo = (g) => {
       // No diálogo Novo space a pesquisa só filtra as pastas; elas abrem no clique.
