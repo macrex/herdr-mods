@@ -9,7 +9,7 @@ Mods para o [Herdr](https://herdr.dev), no app desktop (herdr-app) e no herdr de
 | `mods/sheet-side-conversas` | herdr-app | Clone da barra lateral do Herdr 0.1.20 (`sheet-side`): nome editável e cor de cada máquina (clique no nome e no quadradinho do cabeçalho dela), o **+** de Spaces, de cada máquina e do menu de máquinas abrindo o diálogo **Novo space**, a faixa na cor da máquina nos agentes remotos, o nome da máquina no rodapé e o botão **Temas** ao lado de Settings. |
 | `mods/menu-split` | herdr-app | Clone do menu de botão direito do terminal com um direcional de split (↑ ← → ↓), como num controle. |
 | `mods/temas` | herdr-app | Janela **Temas**: usa, instala (de herdr.dev, GitHub ou um tema `.json`) e apaga layouts e temas de cor, e volta ao padrão. |
-| `mods/files-rapido` | herdr-app | Clone do painel Files que lista as pastas no Windows com `cmd` + `dir` (~0,15 s) em vez de um PowerShell por pasta (~2 s). |
+| `mods/files-rapido` | herdr-app | Clone do painel Files que lista as pastas no Windows com `cmd` + `dir` (~0,15 s) em vez de um PowerShell por pasta (~2 s). O clique mostra texto no painel e abre o resto (PDF, Word, imagem, texto acima de 1 MB) no programa fixado para o tipo; o botão direito faz isso com qualquer arquivo. Sem um programa fixado, aparece a caixa **Abrir com** do Windows, e o **Sempre** dela fixa; **Shift** + botão direito abre a caixa de novo, para trocar. No Mac e no Linux, abre no programa padrão. |
 | `layouts/main-conversas.json` | herdr-app | Clone do layout `main` do Herdr 0.1.20 com os mods acima; Files, Changes, Conversas e Conexão sem cartão dentro da folha. |
 | `tui/` | herdr de terminal | Plugin `herdr-conversas`: popup com as mesmas conversas, aberto por atalho. |
 

@@ -129,6 +129,20 @@ Herdr's `main` layout (0.1.16), unchanged except for seven things:
   with the folder as `cwd`, about 0.15 s instead of 2 s for a PowerShell per
   folder. The inner `cmd` starts after `chcp`, so names come out in UTF-8;
   without the `:` line it falls back to the shipped PowerShell listing.
+  A click reads the file before changing the view: text opens in the panel,
+  and what `readTextFile` refuses (not UTF-8, over 1 MiB) or has a NUL byte
+  opens in the program the user pinned to its type, as does a right-click on
+  any file (`open` on macOS and `xdg-open` on Linux: the default program).
+  Pinned means a `ProgId` under `HKCU\…\Explorer\FileExts\<ext>`, where
+  Windows saves Always; it opens with `rundll32 shell32.dll,ShellExec_RunDLL
+  <file>`. With none, or with a script host (`JSFile`, which would run the
+  file), Windows' Open with box comes up; Shift + right-click always opens it,
+  to change the program. The box comes from the shell's `openas` verb, through
+  PowerShell: `OpenWith.exe <file>` only offers Just once. That verb does
+  nothing on `.exe`, `.bat`, `.lnk` and the like, so those keep `OpenWith.exe`,
+  which runs until the box closes, hence the longest `exec` timeout, 10
+  minutes. Another machine's files keep the shipped click, and their
+  right-click only says so in a toast.
 - **`mods/tabs-conversas/`**: a clone of the shipped `sheet-tabs` (in
   `abas.js`, with its `sidebar.js`) that adds `conversas` and `conexao` to the
   panel buttons, each hidden when its layout option is off and dropped from the
@@ -243,6 +257,11 @@ Herdr's `main` layout (0.1.16), unchanged except for seven things:
   the new pane focused.
 - The Temas button opens the dialog; Usar switches layout, a chip changes colors,
   Conferir on a gallery link shows its contents before anything is copied.
+- In Files, a text file opens in the panel, and a click on a PDF opens it in the
+  pinned program with the list where it was. A right-click on a type with no
+  pinned program opens the Open with box with Always and Just once; after
+  Always, the next right-click opens the file with no box, and Shift +
+  right-click brings the box back.
 - `herdr-app check` passes for `conversas`, `conexao`, `tabs-conversas`,
   `sheet-side-conversas`, `files-rapido`, `menu-split` and `temas`, and
   switching to `main` and back works.

@@ -1,7 +1,7 @@
 // A lazy file browser for the focused pane's folder, with bounded read-only previews.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, notify } from "herdr";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -90,6 +90,35 @@ async function directory(path, on) {
   const fields = r.stdout.split("\0"), out = [];
   for (let i = 0; i + 1 < fields.length; i += 2) out.push({ name: fields[i + 1], dir: fields[i] === "d" });
   return out;
+}
+
+// No Windows, abre no programa fixado com o "Sempre" da caixa "Abrir com"; sem um fixado, ou com choose, mostra a caixa.
+// O padrão que ninguém fixou não conta, e os SCRIPT também não: o do .js e o do .py executam o arquivo.
+const PROGRAM = /\.(bat|cmd|com|exe|lnk|pif|scr)$/i, SCRIPT = /^(hta|js|jse|reg|vbe|vbs|wsf|wsh)file$/i;
+async function openWindows(file, choose) {
+  // O openas não faz nada num PROGRAM. A caixa aberta segura o OpenWith.exe, e 600000 é o maior timeout do exec.
+  if (PROGRAM.test(file)) return void await exec("OpenWith.exe", [file], { timeout: 600000 });
+  const ext = file.match(/\.[^.\\]+$/)?.[0];
+  if (ext && !choose) {
+    const r = await exec("reg", ["query", `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\${ext}`, "/s", "/v", "ProgId"]);
+    const fixed = r.stdout.match(/.*REG_SZ\s+(\S+)/s)?.[1]; // o último é o UserChoiceLatest, que vale sobre o UserChoice
+    if (fixed && !SCRIPT.test(fixed)) return exec("rundll32", ["shell32.dll,ShellExec_RunDLL", file]);
+  }
+  // O OpenWith.exe chamado direto só oferece "Só uma vez"; o verbo openas, o do Explorer, oferece também o "Sempre".
+  return exec("powershell", ["-NoProfile", "-Command", "$ErrorActionPreference = 'Stop'; & { param($p) (New-Object -ComObject Shell.Application).NameSpace([IO.Path]::GetDirectoryName($p)).ParseName([IO.Path]::GetFileName($p)).InvokeVerb('openas') } '" + file.replace(/['‘’‚‛]/g, "$&$&") + "'"]);
+}
+
+// O Mac e o Linux não têm a caixa por comando, então abrem no programa padrão.
+async function openWith(file, on, choose) {
+  if (on) return notify({ title: "O arquivo está em outra máquina", body: "O Abrir com só vale para os arquivos deste computador.", level: "info", timeout: 4000 });
+  const platform = window()?.platform;
+  try {
+    const r = platform === "windows" && !settings()?.wsl ? await openWindows(file.replaceAll("/", "\\"), choose)
+      : await exec(platform === "macos" ? "open" : "xdg-open", [file], { timeout: 600000 });
+    if (r?.code) throw new Error(r.stderr.trim()); // sem programa para o tipo, ou o arquivo sumiu
+  } catch (e) {
+    notify({ title: "Não deu para abrir o arquivo", body: String(e?.message ?? e), level: "error", timeout: 5000 });
+  }
 }
 
 export default class Files extends View {
@@ -259,13 +288,28 @@ export default class Files extends View {
     });
   }
 
+  // O clique mostra texto no painel e abre o resto no programa dele. Lê antes de trocar a vista,
+  // para a lista não piscar nem perder a rolagem num PDF.
+  openFile(path, cx) {
+    if (this.on) return this.show(path, cx);
+    const context = this.context, file = under(this.root, path);
+    cx.spawn(async cx => {
+      const text = await readTextFile(file).catch(() => "\0");
+      if (!this.current(context)) return;
+      if (text?.includes("\0")) return openWith(file);
+      this.show(path, cx);
+      cx.notify();
+    });
+  }
+
   rows(prefix, depth, out, t) {
     if (out.length >= TOTAL || depth > 40) return out;
     for (const entry of this.entries.get(prefix) ?? []) {
       if (out.length >= TOTAL) break;
       const path = prefix ? `${prefix}/${entry.name}` : entry.name, open = this.folders.has(path), mark = this.marks[under(this.root, path)];
       out.push(h_flex().id(`file-${path}`).h(28).flex_none().pl(8 + depth * 18).pr(8).gap(7).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover))
-        .on_click((_e, cx) => entry.dir ? this.toggle(path, cx) : this.show(path, cx))
+        .on_click((e, cx) => { if (entry.dir) this.toggle(path, cx); else if (e.click_count < 2) this.openFile(path, cx); })
+        .when(!entry.dir, el => el.on_mouse_down("right", e => openWith(under(this.root, path), this.on, e.modifiers.shift)))
         .child(entry.dir ? svg(`mods/files-rapido/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
         .child(svg(`mods/files-rapido/${entry.dir ? "folder" : "file"}.svg`).size(14).flex_none().text_color(t.muted))
         .child(div().flex_1().min_w(0).truncate().child(entry.name))
